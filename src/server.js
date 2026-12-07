@@ -184,13 +184,25 @@ function isAuthenticationEmail(from, subject) {
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'MailPulse Gmail OAuth API' }));
 
 app.get('/auth/google', (req, res) => {
+  const state = cryptoRandomState();
+
+  req.session.oauthState = state;
+
   const url = oauth2Client.generateAuthUrl({
     access_type: 'offline',
     prompt: 'consent',
     scope: SCOPES,
-    state: req.session.oauthState = cryptoRandomState()
+    state
   });
-  res.redirect(url);
+
+  req.session.save((err) => {
+    if (err) {
+      console.error('OAuth session save error:', err);
+      return res.status(500).send('Could not save OAuth session.');
+    }
+
+    res.redirect(url);
+  });
 });
 
 app.get('/auth/google/callback', async (req, res) => {
