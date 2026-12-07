@@ -185,36 +185,24 @@ function isAuthenticationEmail(from, subject) {
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'MailPulse Gmail OAuth API' }));
 
-app.get('/auth/google', (req, res) => {
-  const state = cryptoRandomState();
-
-  req.session.oauthState = state;
-
-  const url = oauth2Client.generateAuthUrl({
-    access_type: 'offline',
-    prompt: 'consent',
-    scope: SCOPES,
-    state
-  });
-
-  req.session.save((err) => {
-    if (err) {
-      console.error('OAuth session save error:', err);
-      return res.status(500).send('Could not save OAuth session.');
-    }
-console.log('OAuth start diagnostic:', {
-  sessionSaved: true,
-  hasOAuthState: Boolean(req.session.oauthState)
-});
-    res.redirect(url);
-  });
-});
-
-app.get('/auth/google/callback', async (req, res) => {
+app.get('/auth/google', async (req, res) => {
   try {
-    const { code, state, error } = req.query;
-    if (error) return res.status(400).send('Google authorization was not completed.');
-    console.log('OAuth callback diagnostic:', {
+    const state = cryptoRandomState();
+    // State Redis me save hota hai (10 min), cookie par depend nahi
+    await redisClient.set(`mailpulse:oauthstate:${state}`, '1', 'EX', 600);
+
+    const url = oauth2Client.generateAuthUrl({
+      access_type: 'offline',
+      prompt: 'consent',
+      scope: SCOPES,
+      state
+    });
+    res.redirect(url);
+  } catch (err) {
+    console.error('OAuth start error:', err.message);
+    res.status(500).send('Could not start Gmail connection.');
+  }
+});
   hasCookie: Boolean(req.headers.cookie),
   hasSession: Boolean(req.session),
   hasOAuthState: Boolean(req.session?.oauthState),
@@ -224,10 +212,13 @@ app.get('/auth/google/callback', async (req, res) => {
     state === req.session.oauthState
   )
 });
-    if (!code || !state || state !== req.session.oauthState) {
-      return res.status(400).send('Invalid OAuth state. Please restart Gmail connection.');
-    }
-    delete req.session.oauthState;
+  if (!code || !state) {
+  return res.status(400).send('Invalid OAuth response.');
+}
+const stateFound = await redisClient.del(`mailpulse:oauthstate:${state}`);
+if (!stateFound) {
+  return res.status(400).send('Invalid OAuth state. Please restart Gmail connection.');
+}
     const { tokens } = await oauth2Client.getToken(String(code));
 
 const previousTokens = await loadEncryptedTokens();
@@ -247,7 +238,9 @@ req.session.tokens = updatedTokens;
     const gmail = google.gmail({ version: 'v1', auth: client });
     const profile = await gmail.users.getProfile({ userId: 'me' });
     req.session.gmailEmail = profile.data.emailAddress || null;
-    res.redirect(`${process.env.FRONTEND_ORIGIN || ''}/?gmail=connected`);
+   req.session.save(() => {
+  res.redirect(`${process.env.FRONTEND_ORIGIN || ''}/?gmail=connected`);
+});
   } catch (err) {
     console.error('OAuth callback failed:', err.message);
     res.status(500).send('Gmail connection failed. Check server configuration and Google OAuth settings.');
