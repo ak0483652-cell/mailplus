@@ -203,50 +203,45 @@ app.get('/auth/google', async (req, res) => {
     res.status(500).send('Could not start Gmail connection.');
   }
 });
-  hasCookie: Boolean(req.headers.cookie),
-  hasSession: Boolean(req.session),
-  hasOAuthState: Boolean(req.session?.oauthState),
-  stateMatches: Boolean(
-    state &&
-    req.session?.oauthState &&
-    state === req.session.oauthState
-  )
-});
-  if (!code || !state) {
-  return res.status(400).send('Invalid OAuth response.');
-}
-const stateFound = await redisClient.del(`mailpulse:oauthstate:${state}`);
-if (!stateFound) {
-  return res.status(400).send('Invalid OAuth state. Please restart Gmail connection.');
-}
+ app.get('/auth/google/callback', async (req, res) => {
+  try {
+    const { code, state } = req.query;
+
+    if (!code || !state) {
+      return res.status(400).send('Invalid OAuth response.');
+    }
+
+    const stateFound = await redisClient.del(`mailpulse:oauthstate:${state}`);
+    if (!stateFound) {
+      return res.status(400).send('Invalid OAuth state. Please restart Gmail connection.');
+    }
+
     const { tokens } = await oauth2Client.getToken(String(code));
 
-const previousTokens = await loadEncryptedTokens();
+    const previousTokens = await loadEncryptedTokens();
 
-const updatedTokens = {
-  ...previousTokens,
-  ...tokens,
-  refresh_token:
-    tokens.refresh_token ||
-    previousTokens?.refresh_token
-};
+    const updatedTokens = {
+      ...previousTokens,
+      ...tokens,
+      refresh_token: tokens.refresh_token || previousTokens?.refresh_token
+    };
 
-await saveEncryptedTokens(updatedTokens);
+    await saveEncryptedTokens(updatedTokens);
 
-req.session.tokens = updatedTokens;
+    req.session.tokens = updatedTokens;
     const client = await getAuthedClient(req);
     const gmail = google.gmail({ version: 'v1', auth: client });
     const profile = await gmail.users.getProfile({ userId: 'me' });
     req.session.gmailEmail = profile.data.emailAddress || null;
-   req.session.save(() => {
-  res.redirect(`${process.env.FRONTEND_ORIGIN || ''}/?gmail=connected`);
-});
+
+    req.session.save(() => {
+      res.redirect(`${process.env.FRONTEND_ORIGIN || ''}/?gmail=connected`);
+    });
   } catch (err) {
     console.error('OAuth callback failed:', err.message);
     res.status(500).send('Gmail connection failed. Check server configuration and Google OAuth settings.');
   }
 });
-
 app.get('/api/gmail/status', (req, res) => {
   res.json({ connected: Boolean(req.session.tokens), email: req.session.gmailEmail || null });
 });
