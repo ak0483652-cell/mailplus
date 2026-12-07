@@ -209,6 +209,16 @@ app.get('/auth/google/callback', async (req, res) => {
   try {
     const { code, state, error } = req.query;
     if (error) return res.status(400).send('Google authorization was not completed.');
+    console.log('OAuth callback diagnostic:', {
+  hasCookie: Boolean(req.headers.cookie),
+  hasSession: Boolean(req.session),
+  hasOAuthState: Boolean(req.session?.oauthState),
+  stateMatches: Boolean(
+    state &&
+    req.session?.oauthState &&
+    state === req.session.oauthState
+  )
+});
     if (!code || !state || state !== req.session.oauthState) {
       return res.status(400).send('Invalid OAuth state. Please restart Gmail connection.');
     }
