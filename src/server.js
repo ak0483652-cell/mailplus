@@ -8,6 +8,8 @@ import helmet from 'helmet';
 import { google } from 'googleapis';
 import registerPublicInbox from './publicInbox.js';
 import fs from "node:fs/promises";
+import Redis from 'ioredis';
+import { RedisStore } from 'connect-redis';
 
 const TOKEN_FILE = path.join(
   process.cwd(),
@@ -99,7 +101,19 @@ for (const key of REQUIRED_ENV) {
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
+app.set('trust proxy', 1);
+
+const redisClient = new Redis(process.env.REDIS_URL);
+
+redisClient.on('error', (error) => {
+  console.error('Redis connection error:', error.message);
+});
 app.use(session({
+  store: new RedisStore({
+    client: redisClient,
+    prefix: 'mailpulse:',
+    ttl: 3600
+  }),
   name: 'mailpulse.sid',
   secret: process.env.SESSION_SECRET,
   resave: false,
