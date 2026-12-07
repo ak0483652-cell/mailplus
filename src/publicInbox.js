@@ -1,19 +1,16 @@
 // publicInbox.js  (backend)  -> put in src/ next to server.js
 // In server.js:
 //   import registerPublicInbox from './publicInbox.js';
-//   registerPublicInbox(app);          // before app.listen(...)
+//   registerPublicInbox(app, { getOwnerTokens: loadEncryptedTokens });   // before app.listen(...)
 //
 // Needs:  npm i express-rate-limit
-// Gmail scope must be: https://www.googleapis.com/auth/gmail.readonly
+// No /share/enable needed: the token saved when the owner clicks "Connect Gmail" is used.
 
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { google } from 'googleapis';
 import rateLimit from 'express-rate-limit';
-
-// Private file where the owner's token is stored (add it to .gitignore!)
-const TOKEN_FILE = path.resolve(process.cwd(), '.shared-token.json');
 
 // ---------- read .env ourselves (so codes load even if dotenv runs late) ----------
 const readEnvValue = (key) => {
@@ -31,7 +28,7 @@ const readEnvValue = (key) => {
   return '';
 };
 
-const stripQuotes = (s) => s.trim().replace(/^["']|["']$/g, '').trim();
+const stripQuotes = (s) => String(s || '').trim().replace(/^["']|["']$/g, '').trim();
 
 // ---------- helpers ----------
 const decodeBase64Url = (data) => {
@@ -68,8 +65,7 @@ const htmlToText = (html) =>
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-const SENSITIVE =
-  /(password reset|reset your password)/i;
+const SENSITIVE = /(password reset|reset your password)/i;
 
 // ---------- viewer access codes (VIEWER_CODES=priya:code1,ravi:code2) ----------
 // Read on every request, so it never depends on load order.
@@ -109,30 +105,26 @@ const requireViewer = (req, res, next) => {
   next();
 };
 
-// ---------- owner token storage ----------
-const readSavedTokens = () => {
+// ---------- owner Gmail client ----------
+// Uses the token saved by the "Connect Gmail" flow (getOwnerTokens),
+// or OWNER_REFRESH_TOKEN from the environment as a fallback.
+const getOwnerGmail = async (getOwnerTokens) => {
+  let refresh = '';
   try {
-    return JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf-8'));
-  } catch {
-    return null;
+    const saved = getOwnerTokens ? await getOwnerTokens() : null;
+    refresh = saved?.refresh_token || '';
+  } catch (err) {
+    console.error('Could not load owner tokens:', err.message);
   }
-};
+  if (!refresh) refresh = stripQuotes(readEnvValue('OWNER_REFRESH_TOKEN'));
+  if (!refresh) return null;
 
-const getOwnerGmail = () => {
-  const saved = readSavedTokens();
-  if (!saved?.refresh_token) return null;
   const client = new google.auth.OAuth2(
     readEnvValue('GOOGLE_CLIENT_ID'),
     readEnvValue('GOOGLE_CLIENT_SECRET')
   );
-  client.setCredentials({ refresh_token: saved.refresh_token });
+  client.setCredentials({ refresh_token: refresh });
   return google.gmail({ version: 'v1', auth: client });
-};
-
-const isOwner = (req) => {
-  const owner = stripQuotes(readEnvValue('OWNER_EMAIL')).toLowerCase();
-  const current = String(req.session?.gmailEmail || '').toLowerCase();
-  return Boolean(owner) && current === owner;
 };
 
 const limiter = rateLimit({
@@ -143,34 +135,18 @@ const limiter = rateLimit({
   message: { error: 'Too many requests, try later.' }
 });
 
-// ---------- routes ----------
-export default function registerPublicInbox(app) {
-  // Owner only: while logged in to your dashboard, open /share/enable once.
-  app.get('/share/enable', (req, res) => {
-    if (!isOwner(req)) {
-      return res.status(403).send('Only the owner (OWNER_EMAIL) can enable sharing.');
-    }
-    const refresh = req.session?.tokens?.refresh_token;
-    if (!refresh) {
-      return res
-        .status(400)
-        .send('No refresh token in session. Remove app access in your Google account, then Connect Gmail again.');
-    }
-    fs.writeFileSync(TOKEN_FILE, JSON.stringify({ refresh_token: refresh }), { mode: 0o600 });
-    res.send('Sharing enabled. Viewers with an access code can now open /inbox.html');
-  });
-
-  // Owner only: turn sharing off instantly.
-  app.get('/share/disable', (req, res) => {
-    if (!isOwner(req)) return res.status(403).send('Only the owner can do this.');
-    try { fs.unlinkSync(TOKEN_FILE); } catch {}
-    res.send('Sharing disabled.');
-  });
+// ---------- route ----------
+export default function registerPublicInbox(app, options = {}) {
+  const { getOwnerTokens } = options;
 
   app.get('/api/public/emails', limiter, requireViewer, async (req, res) => {
     try {
-      const gmail = getOwnerGmail();
-      if (!gmail) return res.status(503).json({ error: 'Sharing is not enabled. Owner must open /share/enable.' });
+      const gmail = await getOwnerGmail(getOwnerTokens);
+      if (!gmail) {
+        return res.status(503).json({
+          error: 'Owner has not connected Gmail yet. Open the dashboard and click Connect Gmail once.'
+        });
+      }
 
       const listParams = { userId: 'me', maxResults: 5 };
 
@@ -186,6 +162,8 @@ export default function registerPublicInbox(app) {
       const listed = await gmail.users.messages.list(listParams);
       const ids = (listed.data.messages || []).map((m) => m.id);
 
+      const filterOn = stripQuotes(readEnvValue('SENSITIVE_FILTER')).toLowerCase() !== 'off';
+
       const messages = await Promise.all(
         ids.map(async (id) => {
           const result = await gmail.users.messages.get({ userId: 'me', id, format: 'full' });
@@ -198,7 +176,6 @@ export default function registerPublicInbox(app) {
           const { text, html } = extractBody(result.data.payload);
           const bodyText = text || htmlToText(html);
 
-          const filterOn = stripQuotes(readEnvValue('SENSITIVE_FILTER')).toLowerCase() !== 'off';
           if (filterOn && SENSITIVE.test(`${from} ${subject} ${bodyText}`)) return null;
 
           return { id, from, subject, date: getHeader('Date'), bodyText };
