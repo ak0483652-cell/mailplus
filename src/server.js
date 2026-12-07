@@ -113,9 +113,9 @@ app.use(session({
   store: new RedisStore({
     client: redisClient,
     prefix: 'mailpulse:',
-    ttl: 3600
+    ttl: 60 * 60 * 24 * 7   // 7 din (seconds me)
   }),
-   name: 'mailpulse.sid',
+  name: 'mailpulse.sid',
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
@@ -124,10 +124,9 @@ app.use(session({
     httpOnly: true,
     sameSite: 'lax',
     secure: 'auto',
-    maxAge: 60 * 60 * 1000
+    maxAge: 60 * 60 * 24 * 7 * 1000   // 7 din (milliseconds me)
   }
 }));
-
 const oauth2Client = new google.auth.OAuth2(
   process.env.GOOGLE_CLIENT_ID,
   process.env.GOOGLE_CLIENT_SECRET,
