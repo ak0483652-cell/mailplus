@@ -108,6 +108,7 @@ const redisClient = new Redis(process.env.REDIS_URL);
 redisClient.on('error', (error) => {
   console.error('Redis connection error:', error.message);
 });
+app.set('trust proxy', 1);
 app.use(session({
   store: new RedisStore({
     client: redisClient,
@@ -118,12 +119,11 @@ app.use(session({
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    sameSite: 'none',
-    secure: true,
-    maxAge: 1000 * 60 * 60
-  }
+cookie: {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production'
+}
 }));
 
 const oauth2Client = new google.auth.OAuth2(
