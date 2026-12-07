@@ -1,0 +1,9 @@
+
+node_modules/
+.env
+.env.*
+!.env.example
+private/
+*.enc
+dist/
+.DS_Store
