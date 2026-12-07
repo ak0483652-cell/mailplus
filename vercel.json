@@ -2,6 +2,10 @@
 {
   "rewrites": [
     {
+      "source": "/auth/(.*)",
+      "destination": "https://mailplus-fjw1.onrender.com/auth/$1"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "https://mailplus-fjw1.onrender.com/api/$1"
     }
