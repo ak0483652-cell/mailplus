@@ -200,7 +200,10 @@ app.get('/auth/google', (req, res) => {
       console.error('OAuth session save error:', err);
       return res.status(500).send('Could not save OAuth session.');
     }
-
+console.log('OAuth start diagnostic:', {
+  sessionSaved: true,
+  hasOAuthState: Boolean(req.session.oauthState)
+});
     res.redirect(url);
   });
 });
