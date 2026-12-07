@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>MailPulse — Gmail dashboard</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="MailPulse home"><span class="brand-mark">M</span><span>MailPulse</span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <a class="nav-item active" href="/"><span class="nav-icon">▤</span> Inbox overview</a>
+      <div class="sidebar-bottom">
+        <div class="privacy-card"><span class="privacy-icon">✓</span><div><strong>Privacy first</strong><p>Metadata only. Email bodies and snippets are not read.</p></div></div>
+        <div class="sidebar-foot">MAILPULSE · LOCAL DASHBOARD</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">WORKSPACE / INBOX</div><h1>Inbox overview</h1></div>
+        <div class="top-actions"><span id="connection-pill" class="pill muted"><i></i> Checking connection</span><button id="refresh-btn" class="button secondary" type="button">↻ Refresh</button></div>
+      </header>
+
+      <section class="welcome-row">
+        <div><h2>Your inbox, at a glance.</h2><p>See recent email metadata in one clean place.</p></div>
+        <div class="account-box"><div class="avatar">G</div><div class="account-copy"><span class="muted-label">CONNECTED ACCOUNT</span><strong id="account-email">Not connected</strong></div><button id="connect-btn" class="button primary" type="button">Connect Gmail</button></div>
+      </section>
+
+      <section class="stats-grid" aria-label="Inbox summary">
+        <article class="stat-card"><div class="stat-top"><span>Total shown</span><span class="stat-symbol">▤</span></div><strong id="total-count">—</strong><small>Recent messages</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Unread</span><span class="stat-symbol unread-symbol">●</span></div><strong id="unread-count">—</strong><small>Unread in this list</small></article>
+        <article class="stat-card"><div class="stat-top"><span>Last checked</span><span class="stat-symbol">◷</span></div><strong id="last-checked" class="last-checked">—</strong><small>Local time</small></article>
+      </section>
+
+      <section class="inbox-panel">
+        <div class="panel-heading"><div><h2>Recent emails</h2><p>Sender, subject and date only</p></div><span id="list-status" class="list-status">Waiting for Gmail</span></div>
+        <div id="notice" class="notice" role="status">Connect a Gmail account to load recent email notifications.</div>
+        <div id="email-list" class="email-list" aria-live="polite"></div>
+      </section>
+      <footer class="footer"><span>MailPulse</span><span>Secure OAuth · Metadata-only access</span></footer>
+    </main>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

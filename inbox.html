@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Inbox</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      margin: 0;
+    }
+
+    .wrap {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    input {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: inherit;
+    }
+
+    button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 0;
+      background: #3b82f6;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .6;
+    }
+
+    .err {
+      color: #f87171;
+    }
+
+    .mail {
+      border-bottom: 1px solid #334155;
+      padding: 12px 0;
+    }
+
+    .mail h3 {
+      margin: 0;
+    }
+
+    .mail .from {
+      margin: 4px 0;
+      color: #94a3b8;
+    }
+
+    .mail small {
+      color: #64748b;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 260px;
+      overflow-y: auto;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+      background: rgba(255, 255, 255, .05);
+      padding: 10px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <h2>Inbox</h2>
+    <div class="bar">
+      <input id="code" type="password" placeholder="Access code" />
+      <button id="open">Open inbox</button>
+    </div>
+    <p id="error" class="err"></p>
+    <div id="list"></div>
+  </div>
+
+  <script>
+    const codeEl = document.getElementById('code');
+    const btn = document.getElementById('open');
+    const errEl = document.getElementById('error');
+    const listEl = document.getElementById('list');
+
+    codeEl.value = localStorage.getItem('viewerCode') || '';
+
+    function render(messages) {
+      listEl.textContent = '';
+      messages.forEach((m) => {
+        const box = document.createElement('div');
+        box.className = 'mail';
+
+        const h = document.createElement('h3');
+        h.textContent = m.subject || '(No subject)';
+        const from = document.createElement('p');
+        from.className = 'from';
+        from.textContent = m.from;
+        const date = document.createElement('small');
+        date.textContent = m.date;
+        const body = document.createElement('pre');
+        body.textContent = m.bodyText || '(no content)';   // textContent = safe
+
+        box.append(h, from, date, body);
+        listEl.append(box);
+      });
+    }
+
+    async function load() {
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/public/emails', {
+          headers: { 'x-access-code': codeEl.value }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load');
+        localStorage.setItem('viewerCode', codeEl.value);
+        errEl.textContent = '';
+        render(data.messages || []);
+      } catch (e) {
+        listEl.textContent = '';
+        errEl.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    btn.addEventListener('click', load);
+    codeEl.addEventListener('keydown', (e) => e.key === 'Enter' && load());
+    if (codeEl.value) load();
+
+    let refreshTimer = null;
+
+    if (codeEl.value) {
+      load();
+
+      refreshTimer = setInterval(() => {
+        if (!document.hidden && !btn.disabled) {
+          load();
+        }
+      }, 60000);
+    }
+
+  </script>
+</body>
+
+</html>
