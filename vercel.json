@@ -1,0 +1,9 @@
+
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://mailplus-fjw1.onrender.com/api/$1"
+    }
+  ]
+}
