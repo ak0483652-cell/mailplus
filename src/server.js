@@ -115,15 +115,17 @@ app.use(session({
     prefix: 'mailpulse:',
     ttl: 3600
   }),
-  name: 'mailpulse.sid',
+   name: 'mailpulse.sid',
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
-cookie: {
-  httpOnly: true,
-  sameSite: 'lax',
-  secure: process.env.NODE_ENV === 'production'
-}
+  proxy: true,
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: 'auto',
+    maxAge: 60 * 60 * 1000
+  }
 }));
 
 const oauth2Client = new google.auth.OAuth2(
